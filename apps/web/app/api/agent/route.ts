@@ -3,7 +3,7 @@ import { verifyClerkJWT } from "@/lib/auth/clerk";
 import { resolveUserAccess } from "@/lib/auth/rbac";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { graph } from "@/lib/langgraph/graph";
-import type { AtheneState } from "@/lib/langgraph/state";
+import type { AtheneStateType } from "@/lib/langgraph/state";
 import { AIMessage, HumanMessage, BaseMessage } from "@langchain/core/messages";
 
 function createEventStream() {
@@ -14,10 +14,10 @@ function createEventStream() {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
       };
       const sendToken = (token: string) => send({ type: "token", content: token });
-      const sendDone = (state: AtheneState) =>
+      const sendDone = (state: AtheneStateType) =>
         send({ type: "done", thread_id: state.thread_id, cited_sources: state.cited_sources });
       const sendError = (msg: string) => send({ type: "error", message: msg });
-      const sendApproval = (state: AtheneState) => {
+      const sendApproval = (state: AtheneStateType) => {
         const approval = state.awaiting_approval;
         if (approval) {
           send({
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
       { onConflict: "thread_id" }
     );
 
-    const initialState: AtheneState = {
+    const initialState: AtheneStateType = {
       thread_id,
       org_id: claims.orgId,
       user_id: claims.userId,
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
 
           for await (const event of await graph.stream(initialState, config)) {
             for (const [nodeName, nodeState] of Object.entries(event)) {
-              const state = nodeState as AtheneState;
+              const state = nodeState as AtheneStateType;
               if (state.final_answer) {
                 fullAnswer = state.final_answer;
                 send({ type: "token", content: state.final_answer });

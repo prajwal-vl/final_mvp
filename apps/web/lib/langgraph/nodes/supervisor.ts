@@ -1,6 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { AtheneStateType } from "../state";
 
+function extractTextFromContent(
+  content: Anthropic.MessageContentBlock[]
+): string {
+  return content
+    .filter((block) => block.type === "text")
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join("\n");
+}
+
 const SUPERVISOR_SYSTEM = `You are the Athene AI supervisor. Your job is to classify the user's query and route it to the correct specialist agent.
 
 CLASSIFICATION RULES:
@@ -24,14 +33,31 @@ export async function supervisorNode(
 ): Promise<Partial<AtheneStateType>> {
   const msgs = state.messages;
   const lastUserMsg = msgs[msgs.length - 1];
-  if (!lastUserMsg) return { active_agent: null };
+
+  // Strip non-text content blocks — haiku doesn't support images
+  let userText = "";
+  if (lastUserMsg && Array.isArray((lastUserMsg.content as unknown[]))) {
+    userText = extractTextFromContent(lastUserMsg.content as unknown as Anthropic.MessageContentBlock[]);
+  } else {
+    userText = (lastUserMsg?.content as string) || "";
+  }
+
+  if (!userText.trim()) {
+    return {
+      active_agent: "synthesis_agent",
+      complexity: "simple",
+      is_cross_dept_query: false,
+      run_status: "complete",
+      final_answer: "I can only process text messages. Please type your question instead of uploading an image.",
+    };
+  }
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || "" });
   const response = await client.messages.create({
     model: "claude-haiku-4-5",
     max_tokens: 200,
     system: SUPERVISOR_SYSTEM,
-    messages: [{ role: "user", content: lastUserMsg.content as string }],
+    messages: [{ role: "user", content: userText }],
   });
 
   const text = response.content[0].type === "text" ? response.content[0].text : "{}";
