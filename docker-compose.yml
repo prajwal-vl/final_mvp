@@ -1,0 +1,62 @@
+version: "3.8"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - ATHENE_JWT_SECRET=athene-demo-secret
+      - ATHENE_JWT_ALGORITHM=HS256
+      - ATHENE_LLM_PROVIDER=mock
+      # Uncomment to use real LLM providers:
+      # - ATHENE_LLM_PROVIDER=openai
+      # - ATHENE_OPENAI_API_KEY=sk-...
+      # - ATHENE_LLM_PROVIDER=anthropic
+      # - ATHENE_ANTHROPIC_API_KEY=sk-ant-...
+      # - ATHENE_LLM_PROVIDER=ollama
+      # - ATHENE_OLLAMA_BASE_URL=http://host.docker.internal:11434
+    volumes:
+      - ./backend:/app
+    networks:
+      - athene-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+    networks:
+      - athene-network
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Optional: Neo4j for production graph storage
+  # neo4j:
+  #   image: neo4j:5-enterprise
+  #   ports:
+  #     - "7687:7687"  # Bolt
+  #     - "7474:7474"  # Browser
+  #   environment:
+  #     - NEO4J_AUTH=neo4j/athene-password
+  #     - NEO4J_PLUGINS=["apoc"]
+  #   volumes:
+  #     - neo4j_data:/data
+  #   networks:
+  #     - athene-network
+
+networks:
+  athene-network:
+    driver: bridge
+
+# volumes:
+#   neo4j_data:
